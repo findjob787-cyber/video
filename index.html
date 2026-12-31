@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#241630">
+<title>Two Seats</title>
+<style nonce="__NONCE__">
+:root{
+  --hall:#241630; --row:#33213F; --rail:#4A3558; --screen:#120A19;
+  --light:#F3ECF7; --dim:#B9A8C6; --marigold:#F4B23E; --leaf:#6FCF97; --stop:#E4505A;
+  --font:"Avenir Next","Segoe UI Variable Text","Segoe UI",Roboto,"Noto Sans",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--hall);color:var(--light);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;padding:11px 18px;background:var(--rail);font-weight:600}
+button:hover{background:#5A426A}
+button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--marigold);color:#2A1804}
+button.main:hover{background:#FFC55C}
+button.stop{background:var(--stop);color:#fff}
+button.stop:hover{background:#F0656E}
+button.plain{background:none;color:var(--marigold);padding:4px 6px;font-weight:600}
+button.plain:hover{text-decoration:underline}
+:focus-visible{outline:3px solid var(--marigold);outline-offset:2px}
+input[type=text],input[type=password],input[type=url]{
+  width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--rail);background:var(--screen)}
+input::placeholder{color:#9A87A9}
+svg.defs{position:absolute;width:0;height:0}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* ---------- entrance ---------- */
+#gate{min-height:100%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(320px,420px);gap:8vw;
+  align-items:center;max-width:1120px;margin:0 auto;padding:40px 28px}
+#gate h1{font-size:clamp(2.4rem,5.6vw,4.4rem);line-height:1.04;letter-spacing:-.03em;font-weight:700;margin:26px 0 18px;text-wrap:balance}
+#gate p{color:var(--dim);max-width:46ch;margin:0 0 12px}
+.form{display:grid;gap:16px}
+.form h2{margin:0;font-size:1.35rem}
+.form label{display:grid;gap:6px;font-weight:600;font-size:.95rem}
+.form small{font-weight:400;color:var(--dim)}
+.form .split{display:flex;justify-content:space-between;align-items:center}
+.err{color:#FFB4B9;margin:0!important;min-height:1.5em}
+#gate .seats{pointer-events:none}
+
+/* ---------- seats ---------- */
+.seats{display:flex;gap:10px}
+.seat{position:relative;width:74px;text-align:center;font-size:.8rem;color:var(--dim)}
+.seat .back{height:40px;margin:0 9px;border-radius:14px 14px 5px 5px;border:2px dashed var(--rail);
+  display:grid;place-items:center;font-weight:700;font-size:1.05rem;transition:background .3s,box-shadow .12s}
+.seat .base{height:11px;margin-top:3px;border-radius:5px 5px 8px 8px;border:2px dashed var(--rail);transition:background .3s}
+.seat.taken .back{background:var(--marigold);border:0;color:#2A1804}
+.seat.taken .base{background:#C98B20;border:0}
+.seat.talk .back{box-shadow:0 0 0 4px rgba(111,207,151,.9)}
+.seat .name{display:block;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--light)}
+.seat:not(.taken) .name{color:var(--dim)}
+.seat .off{position:absolute;right:2px;top:-6px;background:var(--stop);color:#fff;border-radius:50%;padding:3px}
+.seat .off svg{width:13px;height:13px}
+#gate .seat{width:110px}
+#gate .seat .back{height:64px;border-radius:22px 22px 6px 6px}
+#gate .seat .base{height:16px}
+
+/* ---------- call ---------- */
+#call{height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+  grid-template-areas:"top" "stage" "bar"}
+#call.haschat{grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"top chat" "stage chat" "bar chat"}
+#top{grid-area:top;display:flex;align-items:center;gap:14px;padding:10px 16px;min-height:56px;color:var(--dim);font-size:.92rem;flex-wrap:wrap}
+#top strong{color:var(--light)}
+#timer{margin-left:auto;display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+#stage{grid-area:stage;position:relative;background:var(--screen);min-height:0;overflow:hidden;display:flex;flex-direction:column}
+#screenbox{position:relative;flex:1;min-height:0}
+#screenbox video,#screenbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:contain;background:#000}
+/* maximised: the picture fills everything, the controls float on top and hide by themselves */
+#stage.max{position:fixed;inset:0;width:100%;height:100%;z-index:50;background:#000}
+#stage.max #controls{position:absolute;left:0;right:0;bottom:0;z-index:5;transition:opacity .25s;
+  background:linear-gradient(transparent,rgba(18,10,25,.9) 45%);padding:34px max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+#stage.max #toasts{bottom:84px}
+#stage.max.idle{cursor:none}
+#stage.max.idle #controls{opacity:0;pointer-events:none}
+/* phone held upright, wide film, no real full screen: turn the picture so it fills the phone */
+#stage.max.turn{inset:auto;top:0;left:100vw;width:100vh;width:100dvh;height:100vw;transform:rotate(90deg);transform-origin:0 0}
+#back{display:none;position:absolute;z-index:6;top:max(12px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));
+  align-items:center;gap:6px;padding:10px 16px 10px 10px;min-height:46px;background:rgba(36,22,48,.88);transition:opacity .25s}
+#stage.max #back{display:flex}
+#stage.max.idle #back{opacity:.4}
+#shield{position:absolute;inset:0;z-index:3;display:none}
+#stage.max.idle #shield{display:block}
+/* YouTube's own links cannot be clicked or hovered. Clicks reach our play/pause instead. */
+#screenbox iframe{pointer-events:none}
+#screenbox iframe.tapme{pointer-events:auto}
+#picker{position:absolute;inset:0;display:grid;place-content:center;gap:14px;padding:20px;text-align:center;background:var(--screen);z-index:2;overflow:auto}
+#picker h2{margin:0;font-size:1.5rem}
+#picker p{margin:0 auto;color:var(--dim);max-width:44ch}
+#picker .row{display:flex;gap:8px;width:min(460px,80vw);margin:0 auto}
+#picker .row input{flex:1;min-width:0}
+#picker.drag{box-shadow:inset 0 0 0 4px var(--marigold)}
+#picker button.main{justify-self:center}
+#notice{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;padding:20px;z-index:1;background:rgba(18,10,25,.72);pointer-events:none}
+#notice button{pointer-events:auto}
+#notice.tap{inset:0 0 auto 0;padding:10px;background:rgba(18,10,25,.92)}
+#notice p{margin:0;max-width:40ch;font-weight:600}
+#toasts{position:absolute;left:14px;bottom:14px;z-index:4;display:grid;gap:6px;pointer-events:none;max-width:min(80%,420px)}
+.toast{background:rgba(36,22,48,.94);padding:8px 13px;border-radius:10px;font-size:.92rem;overflow-wrap:anywhere;justify-self:start}
+#controls{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--row)}
+#controls button{padding:9px;background:none}
+#controls button:hover{background:var(--rail)}
+#controls time{font-size:.88rem;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--dim)}
+input[type=range]{accent-color:var(--marigold);min-width:0;margin:0;height:24px}
+#seek{flex:1}
+#seek:disabled{opacity:.75;pointer-events:none}
+#vol{width:90px}
+#bar{grid-area:bar;display:flex;align-items:center;gap:18px;padding:12px 16px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+#bar .btns{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#bar button{display:flex;align-items:center;gap:8px}
+#bar button.offstate{background:var(--light);color:var(--hall)}
+#bar button.live{background:var(--leaf);color:#0D2C1A}
+#chat{grid-area:chat;background:var(--row);display:flex;flex-direction:column;min-height:0}
+#chat h2{font-size:1rem;margin:0;padding:16px 16px 8px}
+#log{flex:1;overflow-y:auto;padding:4px 16px 12px;display:flex;flex-direction:column;gap:6px}
+#log .m{max-width:85%;padding:7px 12px;border-radius:12px 12px 12px 3px;background:var(--rail);align-self:flex-start;overflow-wrap:anywhere;white-space:pre-wrap}
+#log .m.me{background:var(--marigold);color:#2A1804;align-self:flex-end;border-radius:12px 12px 3px 12px}
+#log .s{align-self:center;color:var(--dim);font-size:.85rem;text-align:center}
+#sayform{display:flex;gap:8px;padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#sayform button{padding:11px 14px}
+
+dialog{border:0;border-radius:18px;background:var(--row);color:var(--light);padding:26px;width:min(460px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(10,4,15,.7)}
+dialog h2{margin:0 0 8px;font-size:1.35rem}
+dialog p{color:var(--dim);margin:0 0 14px}
+dialog ol{margin:0 0 14px;padding-left:22px;display:grid;gap:7px}
+dialog .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+
+#over{min-height:100%;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:24px}
+#over h1{margin:10px 0 0;font-size:2.2rem;letter-spacing:-.02em}
+#over p{margin:0;color:var(--dim);max-width:44ch}
+
+#invite .pair{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:12px;align-items:end}
+#invite .pair label{display:grid;gap:5px;font-weight:600;font-size:.92rem}
+
+@media (max-width:860px){
+  #gate{grid-template-columns:minmax(0,1fr);gap:26px;align-content:start;padding:24px 20px max(24px,env(safe-area-inset-bottom))}
+  #gate h1{margin:14px 0 10px;font-size:clamp(2rem,9vw,3rem)}
+  #gate .seat{width:78px} #gate .seat .back{height:44px;border-radius:15px 15px 5px 5px} #gate .seat .base{height:12px}
+  .form #go{min-height:50px}
+  #top{padding:6px 14px;padding-top:max(6px,env(safe-area-inset-top));min-height:44px;gap:4px 10px}
+  #top strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:50vw}
+  #safe{display:none}
+  #controls{padding:4px 8px;gap:6px} #controls button{min-width:44px;min-height:44px;display:grid;place-items:center}
+  #vol{display:none}
+  /* like a phone call: people on top, big buttons with labels under the thumb */
+  #bar{flex-direction:column;gap:10px;padding:10px 8px max(10px,env(safe-area-inset-bottom))}
+  #bar .btns{margin:0;width:100%;max-width:520px;flex-wrap:nowrap;gap:6px;justify-content:center}
+  #bar button{flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:4px;padding:9px 2px;min-height:60px;font-size:.72rem;line-height:1.1}
+  .seat{width:64px} .seat .back{height:32px;margin:0 8px;font-size:.92rem;border-radius:11px 11px 4px 4px} .seat .base{height:9px}
+  #picker{gap:12px;padding:16px} #picker h2{font-size:1.3rem} #picker p{font-size:.92rem}
+  #picker .row{width:min(460px,calc(100vw - 32px))} #picker button{min-height:46px}
+  #call.haschat{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(230px,42dvh) auto minmax(0,1fr);grid-template-areas:"top" "stage" "bar" "chat"}
+  #chat h2{display:none} #log{padding-top:10px}
+  dialog{padding:20px} dialog .acts button{flex:1 1 auto;min-height:46px}
+}
+@media (max-height:520px) and (orientation:landscape){
+  /* phone held sideways: the video gets the height, buttons go to the side */
+  #call,#call.haschat{grid-template-columns:minmax(0,1fr) 76px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"top bar" "stage bar"}
+  #chat{display:none}
+  #top{min-height:30px;padding:2px 14px;padding-left:max(14px,env(safe-area-inset-left));font-size:.82rem}
+  #safe,#bar .seats{display:none}
+  #bar{padding:6px;padding-right:max(6px,env(safe-area-inset-right));overflow-y:auto}
+  #bar .btns{flex-direction:column;margin:auto 0;width:100%;gap:6px}
+  #bar button{flex:0 0 auto;justify-content:center;min-height:50px;padding:6px 2px} #bar button span{display:none}
+  #controls{padding:2px 10px}
+  #picker{gap:8px;padding:10px} #picker h2{font-size:1.1rem} #picker p{font-size:.85rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<svg class="defs" aria-hidden="true">
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="micoff" viewBox="0 0 24 24"><path d="M9 9V6a3 3 0 0 1 6 0v5M5 11a7 7 0 0 0 11 5.700M19 11a7 7 0 0 1-.6 2.800M12 18v3M4 3l17 18"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.500l5 5M22 9.500l-5 5"/></symbol>
+  <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="small" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+  <symbol id="film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 12h18"/></symbol>
+  <symbol id="end" viewBox="0 0 24 24"><path d="M3 14c5-5.500 13-5.500 18 0l-2.500 3-4-2v-3a12 12 0 0 0-5 0v3l-4 2z" fill="currentColor"/></symbol>
+</svg>
+
+<!-- entrance -->
+<main id="gate">
+  <section>
+    <div class="seats" id="gateseats"></div>
+    <h1 id="gatetitle">Watch a video together, privately</h1>
+    <p id="gatetext">Pick a video, send a link, and both of you see and hear it at the same moment while you talk. The camera is never used.</p>
+    <p>Your browser locks video files before they leave your device. The server keeps only the locked copy, and deletes it when the call ends or after <span id="mins">30</span> minutes.</p>
+  </section>
+  <form class="form" id="gateform" autocomplete="off">
+    <h2 id="formtitle">Start a room</h2>
+    <label>Your name
+      <input type="text" id="name" maxlength="24" required placeholder="Shown to the other person">
+    </label>
+    <label>
+      <span class="split">Room password <button type="button" class="plain" id="gen">Make one for me</button></span>
+      <input type="text" id="pass" maxlength="1000" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <small id="passhint">6 to 1000 characters. Capital letters and spaces make no difference.</small>
+    </label>
+    <p class="err" id="gateerr" role="alert"></p>
+    <button class="main" id="go">Create room</button>
+  </form>
+  <section class="form" id="backbox" hidden>
+    <h2>Rejoin the call?</h2>
+    <p>You go straight back to the same room and the same video. No password needed.</p>
+    <p class="err" id="backerr" role="alert"></p>
+    <button class="main" id="backyes">Rejoin call</button>
+    <button id="backno">Leave</button>
+  </section>
+</main>
+
+<!-- call -->
+<main id="call" hidden>
+  <header id="top">
+    <strong id="status">Connecting…</strong>
+    <button class="plain" id="showlink" hidden>Show link</button>
+    <span id="safe">End-to-end encrypted. Camera blocked.</span>
+    <span id="progress" hidden></span>
+    <span id="timer" hidden><span id="timetext"></span><button class="plain" id="keep">Keep longer</button></span>
+  </header>
+
+  <section id="stage" aria-label="Video">
+    <div id="screenbox">
+      <video id="vid" playsinline preload="auto" disablepictureinpicture disableremoteplayback hidden></video>
+      <div id="notice" hidden><p id="noticetext"></p><button class="main" id="noticebtn" hidden></button></div>
+      <div id="picker">
+        <h2>Choose a video to watch together</h2>
+        <p>Files are encrypted on this device and keep their full original quality.</p>
+        <button class="main" id="choose">Choose a video</button>
+        <input type="file" id="file" accept="video/*,audio/*,.mkv,.mov,.m4v" hidden>
+        <form class="row" id="linkform">
+          <input type="text" id="link" placeholder="YouTube or video link" aria-label="Video link" inputmode="url" autocapitalize="none" autocomplete="off">
+          <button>Load</button>
+        </form>
+        <button class="plain" id="pickcancel" hidden>Keep the current video</button>
+        <p class="err" id="pickerr" role="alert"></p>
+      </div>
+      <div id="shield"></div>
+      <button id="back"><svg class="i"><use href="#left"/></svg>Back</button>
+      <div id="toasts" aria-live="polite"></div>
+    </div>
+    <div id="controls" hidden>
+      <button id="playbtn" aria-label="Play for everyone" title="Play or pause for everyone"><svg class="i"><use href="#play"/></svg></button>
+      <time id="cur">0:00</time>
+      <input type="range" id="seek" min="0" max="1" step="any" value="0" aria-label="Position in the video">
+      <time id="dur">0:00</time>
+      <button id="mutebtn" aria-label="Mute video sound" title="Mute the video for you only"><svg class="i"><use href="#sound"/></svg></button>
+      <input type="range" id="vol" min="0" max="1" step="0.01" value="1" aria-label="Video volume">
+      <button id="fullbtn" aria-label="Full screen" title="Full screen"><svg class="i"><use href="#full"/></svg></button>
+    </div>
+  </section>
+
+  <footer id="bar">
+    <div class="seats" id="seats"></div>
+    <div class="btns">
+      <button id="micbtn" aria-label="Microphone"><svg class="i"><use href="#mic"/></svg><span>Mute</span></button>
+      <button id="changebtn" aria-label="Change video" hidden><svg class="i"><use href="#film"/></svg><span>Change video</span></button>
+      <button id="endbtn" class="stop" aria-label="End call"><svg class="i"><use href="#end"/></svg><span>End call</span></button>
+    </div>
+  </footer>
+
+  <aside id="chat" hidden>
+    <h2>Chat</h2>
+    <div id="log" aria-live="polite"></div>
+    <form id="sayform" autocomplete="off">
+      <input type="text" id="say" maxlength="2000" placeholder="Message" aria-label="Message">
+      <button class="main">Send</button>
+    </form>
+  </aside>
+</main>
+
+<main id="over" hidden>
+  <div class="seats" id="overseats"></div>
+  <h1 id="overtitle">Room deleted</h1>
+  <p id="overtext"></p>
+  <button class="main" id="again">Start a new room</button>
+</main>
+
+<dialog id="invite">
+  <h2>Send this to the other person</h2>
+  <p>They need both. Send the link in one place and tell them the password in another, for example on a phone call.</p>
+  <div class="pair"><label>Link <input type="text" id="invlink" readonly></label><button class="main" id="copy">Copy link</button></div>
+  <div class="pair"><label>Password <input type="text" id="invpass" readonly></label><button id="copypass">Copy password</button></div>
+  <div class="acts">
+    <button id="wa">Send link on WhatsApp</button>
+    <button id="invclose">Close</button>
+  </div>
+</dialog>
+<dialog id="micask">
+  <h2 id="mictitle">Turn on your microphone</h2>
+  <p id="mictext">Your browser will now ask to use the microphone. Press Allow so the other person can hear you. The camera is blocked and is never asked for.</p>
+  <ol id="micsteps" hidden></ol>
+  <div class="acts">
+    <button class="main" id="micyes">Allow microphone</button>
+    <button id="micno">Stay muted</button>
+  </div>
+</dialog>
+<dialog id="endask">
+  <h2>End the call for everyone?</h2>
+  <p>The video and the room are deleted straight away. This cannot be undone.</p>
+  <div class="acts">
+    <button class="stop" id="endyes">End call</button>
+    <button id="endno">Keep watching</button>
+  </div>
+</dialog>
+
+<script nonce="__NONCE__">
+'use strict';
+(() => {   // private: keys and data cannot be read by typing in the console
+for (const ev of ['error', 'unhandledrejection']) addEventListener(ev, e => e.preventDefault());
+const $ = id => document.getElementById(id);
+const te = new TextEncoder(), td = new TextDecoder();
+const CHUNK = 1024 * 1024, TAG = 16;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const icon = (el, name) => el.querySelector('use').setAttribute('href', '#' + name);
+const store = { get(k){ try { return sessionStorage.getItem(k); } catch { return null; } },
+                set(k, v){ try { sessionStorage.setItem(k, v); } catch {} },
+                del(k){ try { sessionStorage.removeItem(k); } catch {} } };
+
+/* ================================================================ encryption
+   The link is  https://site/#<room>.<secret>  . Browsers never send the part after #
+   to the server. Keys come from password + secret, so the server has neither half. */
+const b64u = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192));
+                     return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+
+// Phones add capitals, spaces and invisible characters when typing or pasting. Ignore them.
+const tidy = p => p.normalize('NFKC').toLowerCase().replace(/[\u2010-\u2015\u2212]/g, '-').replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '');
+// Letters and digits only, so no chat app cuts the link at a "-" or "_".
+const cleanId = bytes => { for (;;) { const x = b64u(rnd(bytes)); if (/^[A-Za-z0-9]+$/.test(x)) return x; } };
+
+let K = null; // { base, relay, auth }
+async function makeKeys(password, secret, room) {
+  const pw = await crypto.subtle.importKey('raw', te.encode(tidy(password)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: te.encode('two-seats-v1|' + room + '|' + secret) }, pw, 256);
+  const base = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveBits', 'deriveKey']);
+  const auth = new Uint8Array(await crypto.subtle.deriveBits(hkdf('auth'), base, 256));
+  return { base, relay: await subKey(base, 'relay'),
+           auth: [...auth].map(b => b.toString(16).padStart(2, '0')).join('') };
+}
+const hkdf = info => ({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: te.encode(info) });
+const subKey = (base, info) => crypto.subtle.deriveKey(hkdf(info), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+
+// Every video has its own key, so using the piece number as the nonce never repeats.
+function pieceParams(vid, i, total) {
+  const iv = new Uint8Array(12);
+  new DataView(iv.buffer).setUint32(8, i);
+  return { name: 'AES-GCM', iv, additionalData: te.encode(vid + '|' + i + '|' + total) };
+}
+const META = 0xffffffff;
+
+/* ================================================================ state */
+let cfg = { ice: [], people: 2, minutes: 30, max_mb: 2048 };
+let hostId = '', hostName = '', away = null, isHost = false, roomPass = '', roomId, secret, myName, myId, token, ws, ended = false, clock = 0, bestRtt = 1e9;
+const mySess = b64u(rnd(9));
+let outCount = 0, sendChain = Promise.resolve(), recvChain = Promise.resolve();
+const people = new Map();   // id -> { name, sess, last, mic, talking }
+const peers = new Map();    // id -> WebRTC connection
+const now = () => Date.now() + clock;
+
+/* ================================================================ entrance */
+function drawSeats(box, list) {
+  box.textContent = '';
+  for (let i = 0; i < cfg.people; i++) {
+    const p = list[i], d = document.createElement('div');
+    d.className = 'seat' + (p ? ' taken' : '') + (p && p.talking ? ' talk' : '');
+    const back = document.createElement('div'); back.className = 'back'; back.textContent = p ? [...p.name][0].toUpperCase() : '';
+    const base = document.createElement('div'); base.className = 'base';
+    const nm = document.createElement('span'); nm.className = 'name'; nm.textContent = p ? p.name : 'Empty';
+    d.append(back, base, nm);
+    if (p && !p.mic) {
+      const o = document.createElement('span'); o.className = 'off'; o.title = 'Microphone off';
+      o.innerHTML = '<svg class="i"><use href="#micoff"/></svg>'; d.append(o);
+    }
+    box.append(d);
+  }
+}
+const seatList = () => [{ name: myName || 'You', mic: micOn(), talking: meTalking },
+                        ...[...people.values()].filter(p => p.name)];
+const drawCallSeats = () => drawSeats($('seats'), seatList());
+
+function readHash() {
+  const m = /^#([\w-]{22})\.([\w-]{43})(?![\w-])/.exec(location.hash);
+  if (m) [, roomId, secret] = m;
+  return !!m;
+}
+async function boot() {
+  const joining = readHash();
+  try { cfg = await (await fetch('/api/config')).json(); } catch {}
+  $('mins').textContent = cfg.minutes;
+  drawSeats($('gateseats'), joining ? [{ name: 'Waiting', mic: true }] : []);
+  if (joining) {
+    $('gatetitle').textContent = 'Someone saved you a seat';
+    $('gatetext').textContent = 'Enter the password they gave you. You will see and hear the same video at the same moment. The camera is never used.';
+    $('formtitle').textContent = 'Join the room';
+    $('gen').hidden = true; $('passhint').textContent = 'Ask the person who sent you this link. Capital letters and spaces make no difference.';
+    $('go').textContent = 'Join room';
+  } else if (location.hash.length > 1) {
+    $('gatetitle').textContent = 'This link is cut off';
+    $('gatetext').textContent = 'Part of the link is missing. Ask the other person to press “Copy link” again and send the whole thing. You can also start your own room here.';
+  }
+  $('name').value = store.get('name') || '';
+  $('gateerr').textContent = store.get('msg') || ''; store.del('msg');
+  if (joining && store.get('back')) {
+    try { const rec = await vault.get(store.get('back')); if (rec && rec.room === roomId) offerBack(rec); } catch {}
+  }
+  vault.sweep().then(() => vault.del()).catch(() => {});
+  if (!window.isSecureContext || !crypto.subtle) {
+    $('gateerr').textContent = 'This page needs https:// (or localhost). Without it the browser turns off encryption and the microphone.';
+    $('go').disabled = true;
+  }
+  if (navigator.serviceWorker) navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+addEventListener('hashchange', () => location.reload());
+
+$('gen').onclick = () => {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const s = [...rnd(12)].map(b => abc[b % abc.length]).join('');
+  $('pass').value = s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8);
+};
+
+const ERR = {
+  wrong_password: 'That password does not match this room. Ask the person who made the room to press “Show link” and read it out again.',
+  locked: 'Too many wrong passwords. This room accepts new people again in 5 minutes.',
+  full: 'Two people are already in this room. If you just left, open the link in the same browser or try again in a minute.',
+  no_room: 'This room no longer exists. Ask for a new link.',
+  busy: 'The server has too many rooms right now. Try again later.',
+  too_big: 'That video is too big for this server.',
+  server_full: 'The server has no space left right now. Try a smaller video or wait.',
+};
+class ApiError extends Error { constructor(code) { super(ERR[code] || 'The server refused the request. Try again.'); this.code = code; } }
+async function api(path, body) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  let r;
+  try { r = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) }); }
+  catch { throw new Error('No connection to the server. Check your internet and try again.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new ApiError(j.error || j.detail);
+  return j;
+}
+// Remembers on this device that you created the room, so you can still end it after closing the tab.
+// It only allows ending the call. It cannot open or decrypt anything.
+const kept = name => ({ get() { try { return localStorage.getItem(name + roomId) || ''; } catch { return ''; } },
+                set(v) { try { v ? localStorage.setItem(name + roomId, v) : localStorage.removeItem(name + roomId); } catch {} } });
+const owner = kept('host-'), mark = kept('mark-');      // mark: your seat, if you closed the tab and open the link again
+async function joinApi() {
+  const j = await api('/api/rooms/' + roomId + '/join', { auth: K.auth, member: token || store.get('seat-' + roomId) || '', host_key: owner.get(), mark: mark.get() });
+  ({ id: myId, token, host: isHost } = j); store.set('seat-' + roomId, token); mark.set(token);
+}
+
+$('gateform').onsubmit = async e => {
+  e.preventDefault();
+  const creating = !roomId, go = $('go'), label = go.textContent;
+  myName = $('name').value.trim(); if (!myName) return;
+  store.set('name', myName);
+  if (tidy($('pass').value).length < 6) { $('gateerr').textContent = 'The password has at least 6 characters.'; return; }
+  $('gateerr').textContent = ''; go.disabled = true; go.textContent = creating ? 'Creating…' : 'Checking…';
+  audioCtx(); // unlock sound while we are inside a click
+  const r = creating ? cleanId(16) : roomId, s = creating ? cleanId(32) : secret;
+  try {
+    K = await makeKeys($('pass').value, s, r);
+    if (creating) {
+      const j = await api('/api/rooms', { room: r, auth: K.auth });
+      roomId = r; secret = s; ({ id: myId, token, host: isHost } = j); store.set('seat-' + roomId, token); mark.set(token); owner.set(j.host_key);
+      history.replaceState(null, '', '/#' + roomId + '.' + secret);
+    } else await joinApi();
+  } catch (err) {
+    $('gateerr').textContent = err.message; go.disabled = false; go.textContent = label; return;
+  }
+  roomPass = $('pass').value.trim(); $('pass').value = '';
+  remember();
+  await enterCall(creating);
+};
+async function enterCall(creating, place) {
+  $('chat').hidden = !cfg.chat; $('call').classList.toggle('haschat', !!cfg.chat);
+  $('endbtn').hidden = !isHost; $('gate').hidden = true; $('call').hidden = false; drawCallSeats();
+  // Already allowed on this device: start talking straight away. Otherwise ask with a button,
+  // because phones only show their Allow box reliably right after a tap.
+  const known = await micState();
+  if (known === 'granted') await startMic();
+  drawMic(); layout(); connect();
+  if (place) setTimeout(() => restorePlace(place), 2500);
+  if (!mic) { openMicAsk(known === 'denied' ? 'NotAllowedError' : ''); await new Promise(ok => $('micask').addEventListener('close', ok, { once: true })); }
+  if (creating && !ended && ![...people.values()].some(p => p.name)) openInvite();
+}
+
+/* ---------- coming back after a page reload ----------
+   The keys are kept as locked browser key objects: they can be used by this page, but not
+   read or copied by anyone, not even in developer tools. Everything else is stored encrypted.
+   It only works in the same tab, and all of it is deleted when the call ends or you leave. */
+const vault = {
+  open: () => new Promise((ok, no) => { const q = indexedDB.open('two-seats', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('calls'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }),
+  async run(mode, fn) { const db = await this.open();
+    try { return await new Promise((ok, no) => { const t = db.transaction('calls', mode), q = fn(t.objectStore('calls')); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); }
+    finally { db.close(); } },
+  get(id) { return this.run('readonly', o => o.get(id)); },
+  put(id, v) { return this.run('readwrite', o => o.put(v, id)); },
+  async del(id) { if (id) await this.run('readwrite', o => o.delete(id)); if (!await this.run('readonly', o => o.count())) indexedDB.deleteDatabase('two-seats'); },
+  sweep() { return this.run('readwrite', o => { const q = o.openCursor(); q.onsuccess = () => { const c = q.result; if (c) { if (Date.now() - c.value.made > 12 * 3600e3) c.delete(); c.continue(); } }; }); },
+};
+const localAad = room => te.encode('this-tab|' + room);
+async function lock(obj) {
+  const iv = rnd(12), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: localAad(roomId) }, K.relay, te.encode(JSON.stringify(obj))));
+  const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12); return b64u(all);
+}
+async function unlock(text, key) {
+  const all = unb64u(text);
+  return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12), additionalData: localAad(roomId) }, key, all.subarray(12))));
+}
+async function remember() {
+  try {
+    const id = b64u(rnd(12));
+    await vault.put(id, { room: roomId, made: Date.now(), base: K.base, relay: K.relay, sealed: await lock({ auth: K.auth, pass: roomPass, name: myName }) });
+    store.set('back', id);
+  } catch {}   // some private windows refuse storage; then the password is asked again
+}
+setInterval(async () => {   // remember which video and where, encrypted
+  if (!K || !cur || ended || !store.get('back')) return;
+  try { const v = await lock({ link: linkInfo(), video: cur.id, pos: med.currentTime }); if (!ended) store.set('place', v); } catch {}
+}, 3000);
+function restorePlace(place) {  // only needed when nobody else is there to tell us
+  if (ended) return;
+  if (!cur && place.link && ![...people.values()].some(p => p.name)) openLink(place.link);
+  if (cur && S.rev === 0 && place.video === cur.id && place.pos > 1) change({ playing: false, pos: place.pos });
+}
+function offerBack(rec) {
+  $('gatetitle').textContent = 'Your call is still open'; $('gatetext').textContent = 'The page was reloaded. The other person may still be waiting for you.';
+  drawSeats($('gateseats'), [{ name: 'Your seat', mic: true }]);
+  $('gateform').hidden = true; $('backbox').hidden = false;
+  $('backyes').onclick = async () => {
+    audioCtx(); $('backyes').disabled = true; $('backerr').textContent = '';
+    try {
+      const o = await unlock(rec.sealed, rec.relay);
+      K = { base: rec.base, relay: rec.relay, auth: o.auth }; myName = o.name; roomPass = o.pass;
+      await joinApi();
+      let place = null; try { place = await unlock(store.get('place'), rec.relay); } catch {}
+      await enterCall(false, place);
+    } catch (e) {
+      K = null;
+      if (e.code === 'no_room') return goHome('ended');
+      $('backerr').textContent = e.message || 'Could not rejoin. Try again.'; $('backyes').disabled = false;
+    }
+  };
+  $('backno').onclick = () => goHome();
+}
+async function goHome(why) {
+  await forgetTab(); store.del('seat-' + roomId); store.del('name');
+  if (why === 'ended') { owner.set(''); mark.set(''); store.set('msg', 'That call has ended and its room was deleted.'); }
+  history.replaceState(null, '', '/'); location.reload();
+}
+async function forgetTab() { const id = store.get('back'); store.del('back'); store.del('place'); try { await vault.del(id); } catch {} }
+
+/* ================================================================ encrypted messages */
+function send(obj, to) {
+  sendChain = sendChain.then(async () => {
+    if (!ws || ws.readyState !== 1) return;
+    const iv = rnd(12);
+    const plain = te.encode(JSON.stringify({ ...obj, sess: mySess, n: ++outCount }));
+    const ct = new Uint8Array(await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: te.encode('relay|' + roomId + '|' + myId + '|' + (to || '*')) }, K.relay, plain));
+    const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+    ws.send(JSON.stringify({ type: 'relay', to, data: b64u(all) }));
+  }).catch(() => {});
+}
+async function open(m) {
+  const all = unb64u(m.data);
+  const plain = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: all.subarray(0, 12), additionalData: te.encode('relay|' + roomId + '|' + m.from + '|' + (m.direct ? myId : '*')) },
+    K.relay, all.subarray(12));
+  return JSON.parse(td.decode(plain));
+}
+const raw = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+
+let retry = 0, pingTimer;
+function connect() {
+  if (ended) return;
+  const sock = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/' + roomId);
+  sock.onopen = () => { raw({ type: 'auth', token }); };
+  sock.onmessage = e => { const m = JSON.parse(e.data); recvChain = recvChain.then(() => sock === ws && onServer(m)).catch(() => {}); };
+  sock.onclose = async e => {
+    if (sock !== ws || ended) return;
+    clearInterval(pingTimer);
+    if (e.code === 4409) return finish('Opened somewhere else', 'This room is now open in another tab or window.', true);
+    if (e.code === 4404) return finish('Room deleted', 'This room no longer exists. The video is gone.');
+    setStatus('Reconnecting…');
+    await sleep(Math.min(8000, 500 * 2 ** retry++));
+    if (e.code === 4401 || e.code === 1006) {
+      try { await joinApi(); }
+      catch (err) { if (err.code === 'no_room') return finish('Room deleted', 'This room no longer exists. The video is gone.');
+                    if (err.code === 'full') return finish('Your seat was taken', 'You were away for more than a minute and someone else joined with the password.'); }
+    }
+    connect();
+  };
+}
+const ping = () => raw({ type: 'ping', c: Date.now() });
+
+async function onServer(m) {
+  switch (m.type) {
+    case 'welcome': {
+      retry = 0; myId = m.id; if (bestRtt > 1e8) clock = m.now - Date.now();
+      // After a reconnect everybody introduces themselves again and voice is set up fresh.
+      for (const id of [...people.keys()]) { closePeer(id); people.delete(id); stalled.delete(id); }
+      for (const id of m.members) people.set(id, { mic: true });
+      clearInterval(pingTimer); ping(); setTimeout(ping, 400); setTimeout(ping, 1200); pingTimer = setInterval(ping, 15000);
+      hostId = m.host;
+      await onVideo(m.video);
+      if (!isHost && !hostId) hostLeft(m.host_until);
+      send(hello(false)); showStatus(); break;
+    }
+    case 'pong': {
+      const rtt = Date.now() - m.c;
+      if (rtt <= bestRtt + 20) { bestRtt = Math.min(bestRtt, rtt); clock = m.now + rtt / 2 - Date.now(); }
+      break;
+    }
+    case 'join': if (!people.has(m.id)) people.set(m.id, { mic: true }); if (m.host) hostId = m.id; break;
+    case 'leave': { const wasHost = m.id === hostId; gone(m.id); if (wasHost) { hostId = ''; hostLeft(m.host_until); } break; }
+    case 'host_gone': if (!isHost) { clearVideo(); away = { until: 0, was: false }; layout(); } break;
+    case 'relay': {
+      let o; try { o = await open(m); } catch { return; }   // not encrypted with this room's key: ignore it
+      const p = people.get(m.from) || {}; people.set(m.from, p);
+      if (o.t !== 'hello' && p.sess !== o.sess) return;          // must introduce itself first
+      if (p.sess === o.sess && o.n <= p.last) return;            // replayed by someone in the middle
+      if (o.t === 'hello' && p.sess !== o.sess) { p.sess = o.sess; p.fresh = true; }
+      p.last = o.n;
+      await onPeer(m.from, p, o); break;
+    }
+    case 'video': await onVideo(m.video); break;
+    case 'video_ready': if (cur && cur.id === m.id) { cur.complete = true; cur.expires = m.expires;
+      if (m.by) note(nameOf(m.by) + ' kept the video for ' + cfg.minutes + ' more minutes'); drawTimer(); } break;
+    case 'video_gone': if (cur && cur.id === m.id) { clearVideo();
+      if (m.reason !== 'replaced') note(m.reason === 'expired' ? 'The ' + cfg.minutes + ' minutes are over. The video was deleted.' : 'The upload stopped halfway, so the pieces were deleted.'); } break;
+    case 'ended': finish('Room deleted', m.reason === 'ended' ? 'The call ended. The video and the room are gone.'
+      : m.reason === 'server_stopped' ? 'The server restarted. The video and the room are gone.' : 'The room was closed. The video is gone.'); break;
+  }
+}
+const nameOf = id => id === myId ? 'You' : (people.get(id) || {}).name || 'Someone';
+const hello = reply => ({ t: 'hello', reply, name: myName, mic: micOn(), sync: cur && S.rev ? S : null, link: linkInfo() });
+
+function gone(id) {
+  const p = people.get(id); people.delete(id); closePeer(id);
+  if (p && p.name) note(p.name + ' disconnected');
+  if (stalled.delete(id) && !stalled.size && S.playing) change({ pos: med.currentTime });
+  showStatus(); drawCallSeats();
+}
+async function onPeer(id, p, o) {
+  switch (o.t) {
+    case 'hello': {
+      p.name = String(o.name || 'Guest').slice(0, 24); p.mic = !!o.mic;
+      const host = id === hostId; if (host) { hostName = p.name; hostBack(); }
+      const trust = host || p.fresh;                          // the creator decides; a guest only helps a returning creator catch up
+      if (!o.reply) send(hello(true), id);
+      if (p.fresh) { p.fresh = false; stalled.delete(id); makePeer(id); note(p.name + ' joined'); if ($('invite').open) $('invite').close(); }
+      if (o.link && (isHost ? trust && !cur : host && (!cur || cur.link && o.link.stamp > cur.stamp))) openLink(o.link);
+      if (o.sync && trust) takeSync(o.sync);
+      showStatus(); drawCallSeats(); layout(); break;
+    }
+    case 'signal': await onSignal(id, o); break;
+    case 'link': if (id === hostId) openLink(o.v); break;
+    case 'mic': p.mic = !!o.on; drawCallSeats(); break;
+    case 'chat': addChat(p.name, String(o.text).slice(0, 2000), false); break;
+    case 'sync': {
+      if (id !== hostId) break;                               // only the creator plays, pauses and seeks
+      const before = S; takeSync(o.s);
+      if (o.why && S !== before) note(p.name + ' ' + ({ play: 'pressed play', pause: 'paused', seek: 'moved to ' + clockText(S.pos) })[o.why], true);
+      break;
+    }
+    case 'stall': if (!cur || o.video !== cur.id) break;
+      if (o.on) stalled.add(id); else stalled.delete(id);
+      if (o.s && (id === hostId || !!o.s.playing === S.playing)) takeSync(o.s); apply(); break;
+    case 'cant': stalled.delete(id); apply(); note(p.name + "'s browser cannot play this video. Try an MP4 (H.264) file."); break;
+  }
+}
+/* When the creator drops out, the guest's video stops at once. The server deletes it after 60 seconds. */
+function hostLeft(until) {
+  if (isHost) return;
+  away = { until: until || 0, was: away ? away.was : S.playing };
+  if (cur) { S = { ...S, playing: false, pos: med.currentTime, at: now(), rev: S.rev + 1, by: myId }; apply(true); }
+  layout();
+}
+function hostBack() {
+  if (!away) return;
+  const was = away.was; away = null;
+  if (cur && was) { S = { ...S, playing: true, at: now(), rev: S.rev + 1, by: myId }; apply(true); }
+  layout();
+}
+setInterval(() => { if (away && !ended) layout(); }, 500);
+function setStatus(t) { $('status').textContent = t; }
+function showStatus() {
+  const names = [...people.values()].map(p => p.name).filter(Boolean);
+  $('showlink').hidden = !isHost || names.length > 0;      // only the creator, only while alone
+  setStatus(names.length ? 'With ' + names.join(', ') : 'Waiting for the other person');
+}
+
+/* ================================================================ voice (WebRTC)
+   The connection details travel inside our encrypted messages, so the server cannot
+   swap itself in. Only audio is ever requested; the camera is also blocked by the server header. */
+let mic = null, micMuted = false, meTalking = false, actx;
+const micOn = () => !!mic && !micMuted;
+function audioCtx() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {} return actx; }
+
+async function micState() {
+  try {
+    const p = await navigator.permissions.query({ name: 'microphone' });
+    p.onchange = () => { if (p.state === 'granted' && !mic && !ended && $('micask').open) turnOnMic(); };  // allowed in settings
+    return p.state;
+  } catch { return ''; }
+}
+// Asks for sound only. Returns the reason when it did not work.
+async function startMic() {
+  if (mic) return '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'NotAllowedError';
+  try {
+    const got = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    if (mic || ended) { got.getTracks().forEach(t => t.stop()); return ''; }
+    mic = got; micMuted = false;
+    mic.getAudioTracks()[0].onended = () => { mic = null; drawMic(); send({ t: 'mic', on: false }); };   // unplugged, or switched off in settings
+    listen(mic, v => { const t = v && micOn(); if (t !== meTalking) { meTalking = t; drawCallSeats(); } });
+    return '';
+  } catch (e) { return e.name || 'Error'; }
+}
+async function turnOnMic() {
+  const why = await startMic();
+  if (!mic) { openMicAsk(why); return; }
+  const track = mic.getAudioTracks()[0];
+  for (const p of peers.values()) if (p.started) {
+    const old = p.pc.getSenders().find(x => x.track && x.track.kind === 'audio');
+    if (old) old.replaceTrack(track); else p.pc.addTrack(track, mic);
+  }
+  if ($('micask').open) $('micask').close();
+  drawMic(); send({ t: 'mic', on: micOn() });
+}
+function openMicAsk(why) {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
+  let title = 'Turn on your microphone', steps = [], text = 'Your browser will now ask to use the microphone. Press Allow so the other person can hear you. The camera is blocked and is never asked for.';
+  if (why === 'NotFoundError') { title = 'No microphone found'; text = 'Connect a microphone or headset, then try again.'; }
+  else if (why === 'NotReadableError' || why === 'AbortError') { title = 'The microphone is busy'; text = 'Another app is using it, often a phone or WhatsApp call. End that call, then try again.'; }
+  else if (why) {
+    title = 'The microphone is blocked'; text = 'Only the microphone is needed. Leave the camera blocked.';
+    steps = /WhatsApp|Instagram|FBAN|FBAV|; wv\)/.test(ua) ? ['Open this link in ' + (ios ? 'Safari' : 'Chrome') + '. The browser inside this app does not give the microphone.', 'Enter the password again and press Allow microphone.']
+      : ios ? ['Tap the button beside the address, at the edge of the address bar.', 'Open Website Settings and set Microphone to Allow.', 'Come back and press Try again.']
+      : android ? ['Tap the icon left of the address, then Permissions.', 'Turn on Microphone.', 'Not listed? Open phone Settings, Apps, your browser, Permissions, Microphone, Allow.', 'Come back and press Try again.']
+      : ['Click the icon left of the address.', 'Turn on Microphone.', 'Come back and press Try again.'];
+  }
+  $('mictitle').textContent = title; $('mictext').textContent = text; $('micyes').textContent = why ? 'Try again' : 'Allow microphone';
+  $('micsteps').hidden = !steps.length; $('micsteps').textContent = '';
+  for (const t of steps) { const li = document.createElement('li'); li.textContent = t; $('micsteps').append(li); }
+  if (!$('micask').open) $('micask').showModal();
+}
+$('micyes').onclick = async () => { audioCtx(); $('micyes').disabled = true; await turnOnMic(); $('micyes').disabled = false; };
+$('micno').onclick = () => $('micask').close();
+function drawMic() {
+  const b = $('micbtn'), on = micOn(); icon(b, on ? 'mic' : 'micoff');
+  b.classList.toggle('offstate', !on); b.lastElementChild.textContent = on ? 'Mute' : 'Unmute';
+  b.setAttribute('aria-label', on ? 'Mute microphone' : 'Unmute microphone'); drawCallSeats();
+}
+$('micbtn').onclick = () => {
+  if (!mic) return turnOnMic();                             // shows the browser's own Allow box
+  micMuted = !micMuted; mic.getAudioTracks().forEach(t => t.enabled = !micMuted);
+  drawMic(); send({ t: 'mic', on: micOn() });
+};
+const meters = new Set();
+function listen(stream, cb) {
+  const c = audioCtx(); if (!c) return null;
+  try { const src = c.createMediaStreamSource(stream), an = c.createAnalyser(); an.fftSize = 512; src.connect(an);
+        const m = { an, src, buf: new Uint8Array(512), cb, hot: 0 }; meters.add(m); return m; } catch { return null; }
+}
+setInterval(() => { for (const m of meters) {
+  m.an.getByteTimeDomainData(m.buf); let s = 0; for (const v of m.buf) s += (v - 128) ** 2;
+  if (Math.sqrt(s / 512) > 4) m.hot = 4; else if (m.hot) m.hot--; m.cb(m.hot > 0);
+} }, 120);
+
+function makePeer(id) {
+  closePeer(id);
+  const pc = new RTCPeerConnection({ iceServers: cfg.ice });
+  const p = { pc, polite: myId < id, making: false, ignore: false, audio: new Audio(), meter: null };
+  peers.set(id, p); p.audio.autoplay = true;
+  pc.onicecandidate = e => { if (e.candidate) send({ t: 'signal', ice: e.candidate.toJSON() }, id); };
+  pc.onnegotiationneeded = async () => {
+    try { p.making = true; await pc.setLocalDescription(); send({ t: 'signal', sdp: pc.localDescription.toJSON() }, id); }
+    catch {} finally { p.making = false; }
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed') {
+      if (!p.warned) { p.warned = true; note('Voice cannot connect on this network. The video still works.'); }
+      pc.restartIce();
+    }
+  };
+  pc.ontrack = e => {
+    const st = e.streams[0]; if (!st) return;
+    if (e.track.kind !== 'audio') return;                 // voice only, a picture is never accepted
+    if (p.audio.srcObject === st) return;
+    p.audio.srcObject = st; p.audio.play().catch(() => tapNeeded());
+    if (p.meter) meters.delete(p.meter);
+    p.meter = listen(st, v => { const q = people.get(id); if (q && q.talking !== v) { q.talking = v; drawCallSeats(); } });
+  };
+  // Only one side starts. If both did at the same moment, some browsers get stuck.
+  if (!p.polite) addLocal(p);
+}
+function addLocal(p) {
+  p.started = true;
+  if (mic) p.pc.addTrack(mic.getAudioTracks()[0], mic); else if (!p.polite) p.pc.addTransceiver('audio', { direction: 'recvonly' });
+}
+function closePeer(id) {
+  const p = peers.get(id); if (!p) return;
+  peers.delete(id); p.pc.onconnectionstatechange = null; p.pc.close(); p.audio.srcObject = null; if (p.meter) meters.delete(p.meter);
+}
+async function onSignal(id, o) {
+  const p = peers.get(id); if (!p) return;
+  const pc = p.pc;
+  if (o.sdp) {
+    const clash = o.sdp.type === 'offer' && (p.making || pc.signalingState !== 'stable');
+    p.ignore = !p.polite && clash; if (p.ignore) return;
+    await pc.setRemoteDescription(o.sdp);
+    if (!p.started) addLocal(p);
+    if (o.sdp.type === 'offer') { await pc.setLocalDescription(); send({ t: 'signal', sdp: pc.localDescription.toJSON() }, id); }
+  } else if (o.ice) { try { await pc.addIceCandidate(o.ice); } catch {} }
+}
+
+/* ================================================================ sending a video */
+const vid = $('vid');
+let med = vid;            // what is playing: our <video>, or a YouTube player that behaves like one
+let cur = null;           // the video on stage
+let mine = null;          // { id, file } when this browser is the uploader
+let uploading = 0;
+
+const videoKey = id => subKey(K.base, 'video|' + id);
+$('choose').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) shareFile(f, true); };
+$('changebtn').onclick = () => { picking = !picking; layout(); };
+$('pickcancel').onclick = () => { picking = false; layout(); };
+for (const ev of ['dragover', 'drop', 'dragleave']) $('stage').addEventListener(ev, e => {
+  e.preventDefault(); if (!isHost) return; $('picker').classList.toggle('drag', ev === 'dragover');
+  if (ev === 'drop' && e.dataTransfer.files[0]) shareFile(e.dataTransfer.files[0], true);
+});
+const pickErr = t => { $('pickerr').textContent = t || ''; };
+const showProgress = t => { $('progress').hidden = !t; $('progress').textContent = t || ''; };
+
+/* A pasted link is handled in the best way the site allows:
+     1. YouTube        -> YouTube's own player, kept in step for both people
+     2. a video file   -> downloaded by this browser byte for byte, encrypted, sent (no quality change)
+     3. a video file on a site that blocks 2 -> both browsers play it straight from that site
+     4. any other page -> cannot be played; the person is told what to do instead
+   The server is never told the link; it travels inside our encrypted messages. */
+let playNext = null;
+function youtubeId(u) {
+  const h = u.hostname.replace(/^(www|m|music)\./, '');
+  let id = null;
+  if (h === 'youtu.be') id = u.pathname.split('/')[1];
+  else if (h === 'youtube.com' || h === 'youtube-nocookie.com')
+    id = u.pathname === '/watch' ? u.searchParams.get('v') : (/^\/(?:shorts|live|embed|v)\/([^/]+)/.exec(u.pathname) || [])[1];
+  return /^[\w-]{11}$/.test(id || '') ? id : null;
+}
+function startTime(u) {
+  const t = u.searchParams.get('t') || u.searchParams.get('start') || '', m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/.exec(t);
+  return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0;
+}
+const linkInfo = () => cur && cur.link ? { id: cur.id, kind: cur.kind, ref: cur.ref, start: cur.start, tall: cur.tall, by: cur.by, stamp: cur.stamp } : null;
+function shareLink(kind, ref, start = 0, tall = false) {
+  raw({ type: 'drop_video' });                      // an uploaded video is replaced, so delete it now
+  const v = { id: b64u(rnd(16)), kind, ref, start, tall, by: myId, stamp: now() };
+  openLink(v); send({ t: 'link', v }); change({ playing: true }, 'play');
+}
+function openLink(v) {
+  if (!v || !/^[\w-]{22}$/.test(v.id) || (cur && cur.id === v.id)) return;
+  if (v.kind === 'yt' ? !/^[\w-]{11}$/.test(v.ref) : v.kind !== 'url' || !/^https:\/\//.test(v.ref)) return;
+  clearVideo();
+  const start = Math.max(0, +v.start || 0);
+  cur = { id: v.id, link: true, kind: v.kind, ref: v.ref, start, tall: !!v.tall, by: String(v.by), stamp: +v.stamp || 0, tries: 0, duration: 0, complete: true,
+          name: v.kind === 'yt' ? 'this YouTube video' : 'this link', cache: new Map(), abort: new AbortController() };
+  S = { video: v.id, playing: false, pos: start, at: now(), rev: 0, by: '' };
+  if (early && early.video === v.id) S = early; early = null; picking = false; pickErr();
+  note(nameOf(cur.by) + ' opened a ' + (v.kind === 'yt' ? 'YouTube video' : 'video link'));
+  if (v.kind === 'yt') { med = new YouTube(v.ref, start); setVol(volume, muted); apply(true); } else { vid.hidden = false; attach(); }
+  layout(); drawTimer();
+}
+const notPlayable = why => pickErr(why + ' Paste a YouTube link or a direct video link, or choose a file.');
+
+$('linkform').onsubmit = async e => {
+  e.preventDefault(); let text = $('link').value.trim(); if (!text) return;
+  pickErr();
+  text = (/https?:\/\/\S+/i.exec(text) || [text])[0];           // apps often share "title + link"
+  if (!/^[a-z]+:/i.test(text)) text = 'https://' + text;
+  let u; try { u = new URL(text.replace(/^http:/i, 'https:')); if (u.protocol !== 'https:' || !u.hostname.includes('.')) throw 0; }
+  catch { return pickErr('That is not a web link. It should look like https://…'); }
+  const yt = youtubeId(u);
+  if (yt) { $('link').value = ''; return shareLink('yt', yt, startTime(u), /\/shorts\//.test(u.pathname)); }
+  const btn = e.target.querySelector('button'); btn.disabled = true; btn.textContent = 'Loading…';
+  try {
+    const got = await fetchVideo(u);
+    if (got === 'page') notPlayable('That link opens a web page, not a video file.');
+    else if (got && await shareFile(got, true)) $('link').value = '';
+    else if (!got) {                                             // the site blocks downloading: play it from there
+      await probe(u.href); shareLink('url', u.href); $('link').value = '';
+      note('This site does not allow a protected copy, so it plays straight from the site.');
+    }
+  } catch { notPlayable('No playable video was found at that link.'); }
+  showProgress(); btn.disabled = false; btn.textContent = 'Load';
+};
+async function fetchVideo(u) {
+  if (/\.m3u8$/i.test(u.pathname)) return null;                  // a live stream has no end to download
+  try {
+    const r = await fetch(u, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) return null;
+    const type = (r.headers.get('content-type') || '').split(';')[0].toLowerCase();
+    if (/^text\/|json|xml/.test(type)) { r.body.cancel(); return 'page'; }
+    if (/mpegurl/.test(type)) { r.body.cancel(); return null; }
+    const total = +r.headers.get('content-length') || 0, parts = []; let got = 0;
+    if (total > cfg.max_mb * 1048576) { r.body.cancel(); return null; }
+    for (const rd = r.body.getReader();;) {
+      const { done, value } = await rd.read(); if (done) break;
+      parts.push(value); got += value.length;
+      if (got > cfg.max_mb * 1048576) { rd.cancel(); return null; }
+      showProgress('Getting the original ' + (total ? Math.floor(got / total * 100) + '%' : Math.round(got / 1048576) + ' MB'));
+    }
+    let name = 'video'; try { name = decodeURIComponent(u.pathname.split('/').pop()) || name; } catch {}
+    return new File(parts, name, { type: /^(video|audio)\//.test(type) ? type : '' });
+  } catch { return null; }
+}
+
+function probe(url) {  // can this browser play it at all?
+  return new Promise((ok, no) => {
+    const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true;
+    const t = setTimeout(() => no(), 15000);
+    v.onloadedmetadata = () => { clearTimeout(t); ok({ duration: isFinite(v.duration) ? v.duration : 0, picture: v.videoWidth > 0 }); v.src = ''; };
+    v.onerror = () => { clearTimeout(t); no(); };
+    v.src = url;
+  });
+}
+async function shareFile(file, autoplay) {   // returns true when it was accepted
+  pickErr();
+  if (file.size > cfg.max_mb * 1048576) return pickErr('That video is bigger than ' + cfg.max_mb + ' MB.');
+  if (!file.size) return pickErr('That file is empty.');
+  const url = URL.createObjectURL(file); let info;
+  try { info = await probe(url); } catch { URL.revokeObjectURL(url); return pickErr('This browser cannot play that file. Convert it to MP4 (H.264) and try again.'); }
+  if (!info.picture && file.type.startsWith('video/')) note('Only the sound of this file plays in this browser.');
+  const id = b64u(rnd(16)), key = await videoKey(id), chunks = Math.ceil(file.size / CHUNK);
+  const meta = b64u(new Uint8Array(await crypto.subtle.encrypt(pieceParams(id, META, chunks), key,
+    te.encode(JSON.stringify({ name: file.name, type: file.type || 'video/mp4', duration: info.duration })))));
+  mine = { id, url }; if (autoplay) playNext = id;
+  try { await api('/api/rooms/' + roomId + '/video', { id, size: file.size, meta }); }
+  catch (e) { mine = playNext = null; URL.revokeObjectURL(url); return pickErr(e.message); }
+  upload(file, id, key, chunks); return true;
+}
+async function upload(file, id, key, chunks) {
+  // First and last pieces go first: many MP4 files keep their index at the end,
+  // so the other person can start watching while the middle is still uploading.
+  const order = [...new Set([0, chunks - 1, Math.max(0, chunks - 2), ...Array(chunks).keys()])];
+  let next = 0, done = 0, stop = false; const run = ++uploading;
+  const alive = () => !stop && !ended && run === uploading && mine && mine.id === id;
+  showProgress('Encrypting and sending 0%');
+  const worker = async () => {
+    while (next < order.length && alive()) {
+      const i = order[next++];
+      const plain = await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer();
+      const body = await crypto.subtle.encrypt(pieceParams(id, i, chunks), key, plain);
+      for (let t = 0; alive(); t++) {
+        let s = 0;
+        try { s = (await fetch('/api/rooms/' + roomId + '/video/' + id + '/' + i, { method: 'PUT', body, headers: { Authorization: 'Bearer ' + token } })).status; } catch {}
+        if (s === 200) break;
+        if (s === 404 || s === 403) { stop = true; break; }
+        await sleep(Math.min(5000, 400 * 2 ** t));
+      }
+      if (alive()) showProgress('Encrypting and sending ' + Math.floor(++done / chunks * 100) + '%');
+    }
+  };
+  try { await Promise.all([worker(), worker(), worker()]); }
+  catch { if (alive()) { note('The file could not be read. Choose it again.'); } }
+  if (run === uploading) { showProgress(); if (alive()) note('The locked copy is on the server'); uploading = 0; }
+}
+addEventListener('beforeunload', e => { if (uploading && !ended) e.preventDefault(); });
+
+/* ================================================================ receiving a video */
+async function onVideo(v) {
+  if (!v) { if (cur && !cur.link) clearVideo(); return; }
+  if (cur && cur.id === v.id) { cur.complete = v.complete; cur.expires = v.expires; drawTimer(); return; }
+  clearVideo(true);
+  const key = await videoKey(v.id);
+  let meta;
+  try { meta = JSON.parse(td.decode(await crypto.subtle.decrypt(pieceParams(v.id, META, v.chunks), key, unb64u(v.meta)))); }
+  catch { return note('A video arrived that does not belong to this room. It was ignored.'); }
+  cur = { ...v, key, name: String(meta.name), type: String(meta.type), duration: +meta.duration || 0, cache: new Map(), abort: new AbortController(), tries: 0 };
+  S = { video: v.id, playing: false, pos: 0, at: now(), rev: 0, by: '' };
+  if (early && early.video === v.id) { S = early; } early = null;
+  picking = false; vid.hidden = false;
+  note(nameOf(v.uploader) + (v.uploader === myId ? ' are sharing “' : ' is sharing “') + cur.name + '”');
+  attach(); layout(); drawTimer();
+  if (playNext === v.id) { playNext = null; change({ playing: true }, 'play'); }
+}
+async function attach() {
+  const v = cur;
+  if (v.link) { vid.src = v.ref; vid.load(); return apply(true); }
+  if (mine && mine.id === v.id) vid.src = mine.url;                       // own file: no download needed
+  else if (navigator.serviceWorker && await controlled()) { if (v !== cur) return; vid.src = '/media/' + v.id + '?' + v.tries; }
+  else return wholeFile(v);
+  vid.load(); apply(true);
+}
+function controlled() {
+  const sw = navigator.serviceWorker;
+  if (sw.controller) return true;
+  return Promise.race([new Promise(r => sw.addEventListener('controllerchange', () => r(true), { once: true })), sleep(4000).then(() => !!sw.controller)]);
+}
+async function wholeFile(v) {  // browsers without streaming support: fetch everything, then play
+  const parts = [];
+  try { for (let i = 0; i < v.chunks; i++) { showProgress('Receiving ' + Math.floor(i / v.chunks * 100) + '%'); const c = await piece(v, i); v.cache.delete(i); parts.push(c); } }
+  catch { return; }
+  finally { showProgress(); }
+  if (v !== cur) return;
+  v.url = URL.createObjectURL(new Blob(parts, { type: v.type })); vid.src = v.url; vid.load(); apply(true);
+}
+function piece(v, i) {
+  let p = v.cache.get(i);
+  if (p) { v.cache.delete(i); v.cache.set(i, p); return p; }
+  p = (async () => {
+    for (let t = 0;; t++) {
+      let r = null;
+      try { r = await fetch('/api/rooms/' + roomId + '/video/' + v.id + '/' + i, { headers: { Authorization: 'Bearer ' + token }, signal: v.abort.signal }); }
+      catch (e) { if (v.abort.signal.aborted) throw e; }
+      if (r && r.status === 200) {
+        try { return new Uint8Array(await crypto.subtle.decrypt(pieceParams(v.id, i, v.chunks), v.key, await r.arrayBuffer())); }
+        catch (e) { if (e.name === 'OperationError' || t > 5) throw new Error('damaged'); }
+      }
+      if (r && r.status === 404) throw new Error('gone');
+      await sleep(r && r.status === 202 ? 700 : Math.min(4000, 400 * 2 ** t));  // 202: still uploading
+      if (v.abort.signal.aborted) throw new Error('gone');
+    }
+  })();
+  p.catch(() => v.cache.delete(i));
+  v.cache.set(i, p);
+  while (v.cache.size > 24) v.cache.delete(v.cache.keys().next().value);
+  return p;
+}
+if (navigator.serviceWorker) {
+  navigator.serviceWorker.addEventListener('message', async e => {
+    const { t, id, range } = e.data || {}, v = cur;
+    if (t !== 'range' || !v || v.id !== id) return;
+    const answer = e.ports[0];
+    try {
+      const m = /bytes=(\d*)-(\d*)/.exec(range) || [];
+      let a = m[1] ? +m[1] : Math.max(0, v.size - (+m[2] || 0)), b = m[1] && m[2] ? +m[2] : v.size - 1;
+      if (a >= v.size) return answer.postMessage({ status: 416, headers: { 'Content-Range': 'bytes */' + v.size } });
+      const first = Math.floor(a / CHUNK);
+      b = Math.min(b, v.size - 1, (first + 2) * CHUNK - 1);          // at most two pieces per answer
+      const last = Math.floor(b / CHUNK), out = new Uint8Array(b - a + 1);
+      const got = await Promise.all(Array.from({ length: last - first + 1 }, (_, k) => piece(v, first + k)));
+      got.forEach((c, k) => { const base = (first + k) * CHUNK, s = Math.max(a - base, 0), f = Math.min(b - base + 1, c.length); out.set(c.subarray(s, f), base + s - a); });
+      for (let k = last + 1; k <= last + 5 && k < v.chunks; k++) piece(v, k).catch(() => {});  // read ahead
+      answer.postMessage({ status: 206, body: out.buffer, headers: { 'Content-Type': v.type, 'Accept-Ranges': 'bytes', 'Content-Length': String(out.length), 'Content-Range': 'bytes ' + a + '-' + b + '/' + v.size } }, [out.buffer]);
+    } catch { answer.postMessage({ status: 503 }); }
+  });
+  navigator.serviceWorker.startMessages();
+}
+function clearVideo(swapping) {
+  if (cur) { cur.abort.abort(); cur.cache.clear(); if (cur.url) URL.revokeObjectURL(cur.url); }
+  if (mine && (!swapping || (cur && cur.id === mine.id))) { URL.revokeObjectURL(mine.url); mine = null; }
+  cur = null; stalled.clear(); iStall = false; since = gotAt = 0; blocked = false;
+  S = { playing: false, pos: 0, at: 0, rev: 0, by: '' };
+  if (med !== vid) { med.destroy(); med = vid; }
+  vid.pause(); vid.removeAttribute('src'); vid.load(); vid.hidden = true; $('timer').hidden = true; layout();
+}
+vid.onerror = async () => {
+  const v = cur; if (!v || !vid.getAttribute('src')) return;
+  if (v.tries++ < 3) { await sleep(800 * v.tries); if (v === cur) attach(); return; }
+  v.failed = true; iStall = false; send({ t: 'cant' }); layout();
+};
+
+/* ================================================================ playing in step
+   S says where the film should be on a shared clock. Anyone can change it. If one
+   person's film has to load, everybody waits, then continues from that person's spot. */
+let S = { playing: false, pos: 0, at: 0, rev: 0, by: '' }, early = null, picking = false;
+const stalled = new Set(); let iStall = false, since = 0, blocked = false, fixAt = 0, playing = null, gotAt = 0;
+
+const loaded = () => med !== vid || vid.getAttribute('src');
+const length = () => (isFinite(med.duration) && med.duration) || (cur && cur.duration) || 0;
+const expected = () => { const p = S.playing ? S.pos + Math.max(0, now() - S.at) / 1000 : S.pos; return length() ? Math.min(p, length()) : p; };
+function change(patch, why) {   // creator only
+  if (!cur || !isHost) return;
+  S = { ...S, ...patch, at: now(), rev: S.rev + 1, by: myId }; apply(true); send({ t: 'sync', s: S, why });
+}
+function takeSync(s) {
+  if (!s || typeof s.pos !== 'number' || typeof s.at !== 'number' || typeof s.rev !== 'number') return;
+  if (!cur || s.video !== cur.id) { early = s; return; }
+  if (s.rev < S.rev || (s.rev === S.rev && String(s.by) <= S.by)) return;
+  S = { video: s.video, playing: !!s.playing, pos: s.pos, at: s.at, rev: s.rev, by: String(s.by) }; apply(true);
+}
+function apply(jump) {
+  if (!cur || cur.failed || !loaded()) return drawControls();
+  const waiting = iStall ? gotAt > 0 : stalled.size > 0, want = S.playing && !waiting, e = expected(), diff = med.currentTime - e;
+  const tol = med === vid ? { jump: .25, hard: .6, gap: 3000, still: .15 } : { jump: .8, hard: 1.6, gap: 6000, still: .6 };
+  if (!want) {
+    med.playbackRate = 1; if (!med.paused) med.pause();
+    if (!S.playing && Math.abs(diff) > tol.still || jump && Math.abs(diff) > tol.jump) med.currentTime = e;
+  } else {
+    if (jump ? Math.abs(diff) > tol.jump : !iStall && Math.abs(diff) > tol.hard && Date.now() - fixAt > tol.gap) { fixAt = Date.now(); med.currentTime = e; }
+    if (med.paused && !med.ended) startPlay();
+    // small differences: speed up or slow down a little instead of jumping
+    if (med !== vid) med.nudge(iStall ? 0 : diff);
+    else if (!iStall) med.playbackRate = Math.abs(diff) > .05 && Math.abs(diff) < 1.2 ? 1 - Math.max(-.1, Math.min(.1, diff * .5)) : 1;
+  }
+  layout();
+}
+function ahead() {  // seconds already loaded after the current spot
+  if (med !== vid) return 99;                      // YouTube manages its own loading
+  const b = med.buffered, t = med.currentTime;
+  for (let i = 0; i < b.length; i++) if (b.start(i) <= t + .1 && b.end(i) >= t) return b.end(i) - t;
+  return 0;
+}
+function startPlay() {
+  if (playing || blocked) return;
+  playing = med.play().catch(e => { if (e.name === 'NotAllowedError') tapNeeded(true); }).finally(() => { playing = null; });
+}
+function tapNeeded(video) { if (video) blocked = true; needTap = true; layout(); }
+let needTap = false;
+
+setInterval(() => {
+  if (!cur || ended) return;
+  if (!cur.failed && loaded() || iStall) {
+    if (S.playing && med.ended) S = { ...S, playing: false, pos: length() };
+    let ready = med.ended || (!blocked && !med.seeking && med.readyState >= 3);
+    // After a loading pause, collect a few seconds first, so it does not stop again at once.
+    if (!ready || !iStall) gotAt = 0;
+    else { gotAt = gotAt || Date.now(); ready = ahead() >= 5 || med.currentTime + ahead() >= length() - .5 || Date.now() - gotAt > 10000; }
+    if (!S.playing) { since = 0; if (iStall) { iStall = false; send({ t: 'stall', on: false, video: cur.id }); } }
+    else if (!ready) {
+      since = since || Date.now();
+      if (!iStall && Date.now() - since > 700) { iStall = true; send({ t: 'stall', on: true, video: cur.id }); }
+    } else {
+      since = 0;
+      if (iStall) { iStall = false; S = { ...S, pos: med.currentTime, at: now(), rev: S.rev + 1, by: myId }; send({ t: 'stall', on: false, video: cur.id, s: S }); }
+    }
+    apply();
+  } else if (S.playing && !cur.failed && !since) { since = Date.now(); iStall = true; send({ t: 'stall', on: true, video: cur.id }); }
+  drawTimer();
+}, 250);
+
+/* ---------- YouTube ----------
+   We talk to YouTube's frame with plain messages instead of loading YouTube's script,
+   so no outside code ever runs in this page, where the encryption keys are. */
+const YT = 'https://www.youtube-nocookie.com';
+class YouTube {
+  constructor(id, start) {
+    Object.assign(this, { t: start, at: 0, state: -1, dur: 0, ready: false, begun: false, queue: [], cmdAt: 0, playAt: 0, firstTry: 0, needsTap: false, rate: 1, v: 1, m: false });
+    const f = this.frame = document.createElement('iframe');
+    f.title = 'YouTube video'; f.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+    f.tabIndex = -1;
+    f.referrerPolicy = 'strict-origin-when-cross-origin';   // YouTube refuses to play without the site address
+    f.src = YT + '/embed/' + id + '?enablejsapi=1&playsinline=1&controls=0&disablekb=1&rel=0&fs=0&iv_load_policy=3&start=' + Math.floor(start) + '&origin=' + encodeURIComponent(location.origin);
+    this.timer = setInterval(() => this.post({ event: 'listening' }), 300);
+    $('screenbox').prepend(f);
+  }
+  post(o) { if (this.frame.contentWindow) this.frame.contentWindow.postMessage(JSON.stringify({ ...o, id: 1, channel: 'widget' }), YT); }
+  cmd(func, ...args) { if (this.ready) this.post({ event: 'command', func, args }); else this.queue.push([func, ...args]); }
+  hear(m) {
+    if (!this.ready) {
+      this.ready = true; clearInterval(this.timer);
+      for (const n of ['onStateChange', 'onError', 'onAutoplayBlocked']) this.cmd('addEventListener', n);
+      this.queue.splice(0).forEach(q => this.cmd(...q));
+    }
+    const i = m.info;
+    if (m.event === 'onError') return this.fail(+i);
+    if (m.event === 'onAutoplayBlocked') { this.needsTap = true; return layout(); }
+    if (m.event === 'onStateChange') return this.setState(+i);
+    if (i && typeof i === 'object') {
+      if (typeof i.duration === 'number' && i.duration) this.dur = i.duration;
+      if (typeof i.currentTime === 'number' && Date.now() - this.seekAt > 700) { this.t = i.currentTime; this.at = Date.now(); }
+      if (typeof i.playerState === 'number') this.setState(i.playerState);
+    }
+  }
+  seekAt = 0;
+  setState(n) {
+    if (n === this.state) return;
+    this.t = this.currentTime; this.at = Date.now(); this.state = n;
+    if (n === 1 || n === 2 || n === 3) this.begun = true;
+    if (n === 1) this.needsTap = false;
+    // the person tapped the YouTube picture itself: do the same for everyone
+    if (Date.now() - this.cmdAt > 1200) {
+      if ((n === 1 || n === 3) && !S.playing) change({ playing: true, pos: this.currentTime }, 'play');
+      else if (n === 2 && S.playing && !iStall && !stalled.size && !(this.dur && this.t > this.dur - 1.5)) change({ playing: false, pos: this.currentTime }, 'pause');
+    }
+  }
+  fail(code) {
+    if (!cur || cur.failed) return;
+    this.pause(); cur.failed = true; iStall = false;
+    cur.why = code === 101 || code === 150 ? 'The owner of this YouTube video does not allow it on other sites. Try another video.'
+            : code === 100 ? 'This YouTube video is private or was removed.' : 'YouTube could not play this video (error ' + code + ').';
+    send({ t: 'cant' }); layout();
+  }
+  get currentTime() { return this.state === 1 && this.at ? this.t + (Date.now() - this.at) / 1000 * this.rate : this.t; }
+  set currentTime(x) { this.t = x; this.at = this.seekAt = Date.now(); if (this.begun) { this.cmdAt = Date.now(); this.cmd('seekTo', x, true); } }
+  get duration() { return this.dur; }
+  get paused() { return this.state !== 1 && this.state !== 3; }
+  get ended() { return this.state === 0; }
+  get seeking() { return false; }
+  get readyState() { return this.state === 1 || this.state === 2 ? 4 : 1; }
+  async play() {
+    const n = Date.now(); if (n - this.playAt < 1000) return;
+    this.playAt = this.cmdAt = n; this.firstTry = this.firstTry || n;
+    if (!this.begun && n - this.firstTry > 5000 && this.ready) this.needsTap = true;
+    if ((!this.begun || this.state === 0) && this.t > .5) this.cmd('seekTo', this.t, true);
+    this.cmd('playVideo');
+  }
+  pause() { this.cmdAt = Date.now(); this.cmd('pauseVideo'); }
+  set volume(x) { this.v = x; this.cmd('setVolume', Math.round(x * 100)); }
+  get volume() { return this.v; }
+  set muted(x) { this.m = x; this.cmd(x ? 'mute' : 'unMute'); }
+  get muted() { return this.m; }
+  set playbackRate(_) {}
+  nudge(d) {  // catch up at 1.25x, or wait at 0.75x, for a moment
+    const want = this.rate === 1 ? (Math.abs(d) > .2 ? (d > 0 ? .75 : 1.25) : 1) : (Math.abs(d) < .06 || (d > 0) !== (this.rate < 1) ? 1 : this.rate);
+    if (want === this.rate || this.state !== 1) return;
+    this.t = this.currentTime; this.at = Date.now(); this.rate = want; this.cmd('setPlaybackRate', want);
+  }
+  destroy() { clearInterval(this.timer); this.frame.remove(); }
+}
+addEventListener('message', e => {
+  if (med === vid || e.origin !== YT || e.source !== med.frame.contentWindow || typeof e.data !== 'string') return;
+  let m; try { m = JSON.parse(e.data); } catch { return; }
+  if (m && m.event) med.hear(m);
+});
+
+/* ---------- controls ---------- */
+const clockText = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
+  return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+let dragging = false;
+function togglePlay() {
+  if (!cur || cur.failed || !isHost) return; audioCtx();
+  if (S.playing) change({ playing: false, pos: med.currentTime }, 'pause');
+  else change({ playing: true, pos: length() && med.currentTime >= length() - .3 ? 0 : med.currentTime }, 'play');
+}
+const seekTo = t => cur && !cur.failed && change({ pos: Math.max(0, Math.min(length() || t, t)) }, 'seek');
+$('playbtn').onclick = vid.onclick = togglePlay;
+$('screenbox').onclick = e => { if (e.target === $('screenbox') && med !== vid) togglePlay(); };
+$('seek').oninput = () => { dragging = true; $('cur').textContent = clockText(+$('seek').value); };
+$('seek').onchange = () => { dragging = false; seekTo(+$('seek').value); };
+let volume = 1, muted = false;
+function setVol(v, m) { volume = v; muted = m; for (const x of [vid, ...(med === vid ? [] : [med])]) { x.volume = v; x.muted = m; } $('vol').value = m ? 0 : v; icon($('mutebtn'), m || !v ? 'mute' : 'sound');
+  $('mutebtn').setAttribute('aria-label', m ? 'Unmute video sound' : 'Mute video sound'); }
+$('mutebtn').onclick = () => setVol(volume || .5, !muted);
+$('vol').oninput = () => setVol(+$('vol').value, +$('vol').value === 0);
+/* Full screen. Some phones and in-app browsers (WhatsApp, Instagram) refuse real full screen;
+   there the video fills the whole browser window instead, so the button always works. */
+const stage = $('stage'), realFull = () => document.fullscreenElement || document.webkitFullscreenElement;
+const isMax = () => stage.classList.contains('max');
+let idleTimer = 0;
+function setMax(on) {
+  stage.classList.toggle('max', on); icon($('fullbtn'), on ? 'small' : 'full');
+  $('fullbtn').title = on ? 'Leave full screen' : 'Full screen'; $('fullbtn').setAttribute('aria-label', $('fullbtn').title);
+  if (!on) { stage.classList.remove('turn'); try { screen.orientation.unlock(); } catch {} }
+  wakeControls();
+}
+function turnIfNeeded() {
+  const wide = med === vid ? vid.videoWidth > vid.videoHeight : !(cur && cur.tall);
+  stage.classList.toggle('turn', isMax() && !realFull() && innerHeight > innerWidth && innerWidth < 700 && !!wide);
+}
+addEventListener('resize', turnIfNeeded);
+function wakeControls() {
+  stage.classList.remove('idle'); clearTimeout(idleTimer);
+  if (isMax()) idleTimer = setTimeout(() => {
+    if (S.playing) stage.classList.add('idle'); else wakeControls();
+  }, 2800);
+}
+$('fullbtn').onclick = async () => {
+  if (isMax()) return leaveMax();
+  setMax(true);
+  try {
+    await (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage);
+  } catch { history.pushState({ max: true }, ''); turnIfNeeded(); return; }   // so the phone's own Back button also only leaves full screen
+  try { if (vid.videoWidth > vid.videoHeight) await screen.orientation.lock('landscape'); } catch {}   // turns the phone view sideways
+};
+function leaveMax() {
+  setMax(false);
+  if (realFull()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else if (history.state && history.state.max) history.back();
+}
+$('back').onclick = leaveMax;
+addEventListener('popstate', () => { if (isMax() && !realFull()) setMax(false); });
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!realFull()) setMax(false); });
+for (const ev of ['pointermove', 'pointerdown', 'focusin']) stage.addEventListener(ev, wakeControls);
+$('shield').onclick = e => e.stopPropagation();
+addEventListener('keydown', e => {
+  wakeControls();
+  if ($('call').hidden || /^(INPUT|BUTTON)$/.test(e.target.tagName) || document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ') togglePlay(); else if (k === 'arrowleft') seekTo(med.currentTime - 10); else if (k === 'arrowright') seekTo(med.currentTime + 10);
+  else if (k === 'm') $('mutebtn').click(); else if (k === 'f') $('fullbtn').click(); else if (k === 'escape' && isMax()) $('fullbtn').click(); else return;
+  e.preventDefault();
+});
+function drawControls() {
+  icon($('playbtn'), S.playing ? 'pause' : 'play'); $('playbtn').setAttribute('aria-label', S.playing ? 'Pause for everyone' : 'Play for everyone');
+  $('seek').max = length() || 1; $('dur').textContent = clockText(length());
+  if (!dragging) { $('seek').value = med.currentTime; $('cur').textContent = clockText(med.currentTime); }
+}
+function layout() {
+  $('picker').hidden = !isHost || (!!cur && !picking);
+  $('playbtn').hidden = $('keep').hidden = !isHost; $('seek').disabled = !isHost; $('pickcancel').hidden = !cur;
+  $('changebtn').hidden = !cur || !isHost; $('controls').hidden = !cur;
+  let text = '', btn = '', tap = false;
+  const boss = hostName || 'the other person', Boss = hostName || 'The other person';
+  if (away) text = away.until ? Boss + ' left the call. The video is deleted in ' + clockText(Math.max(0, away.until - now()) / 1000) + ' unless they come back.'
+                              : Boss + ' did not come back, so the video was deleted. You can wait here or close this page.';
+  else if (!cur && !isHost) text = 'Waiting for ' + boss + ' to choose a video';
+  else if (needTap) { text = 'Your browser needs a tap before it plays sound.'; btn = 'Start watching'; }
+  else if (cur && cur.failed) text = cur.why || 'This browser cannot play “' + cur.name + '”. An MP4 (H.264) file works almost everywhere.';
+  else if (med.needsTap && S.playing) { text = 'Tap the video once to start it'; tap = true; }
+  else if (cur && S.playing && iStall) text = cur.complete ? 'Loading…' : 'Loading while the video is still being sent…';
+  else if (cur && S.playing && stalled.size) text = 'Waiting for ' + [...stalled].map(nameOf).join(', ') + ' to load';
+  if (med !== vid) med.frame.classList.toggle('tapme', tap);
+  $('notice').classList.toggle('tap', tap); $('notice').hidden = !text; $('noticetext').textContent = text; $('noticebtn').hidden = !btn; $('noticebtn').textContent = btn;
+  drawControls(); keepAwake();
+}
+$('noticebtn').onclick = () => { needTap = blocked = false; audioCtx(); for (const p of peers.values()) p.audio.play().catch(() => {});
+  if (cur) med.play().catch(() => {}); apply(true); };
+let wake = null;
+async function keepAwake() {
+  const want = cur && S.playing && !document.hidden;
+  if (want && !wake && navigator.wakeLock) { wake = 'asking'; try { wake = await navigator.wakeLock.request('screen'); wake.onrelease = () => { wake = null; }; } catch { wake = null; } }
+  else if (!want && wake && wake.release) { wake.release(); wake = null; }
+}
+function drawTimer() {
+  const t = $('timer'); if (!cur || cur.link || !cur.complete) { t.hidden = true; return; }
+  const left = Math.max(0, (cur.expires - now()) / 1000); t.hidden = false;
+  $('timetext').textContent = 'Video deleted in ' + clockText(left);
+}
+$('keep').onclick = () => raw({ type: 'extend' });
+
+/* ================================================================ chat */
+function addChat(name, text, me) {
+  const d = document.createElement('div'); d.className = 'm' + (me ? ' me' : ''); d.textContent = text; put(d);
+  if (!me && isMax()) toast(name + ': ' + text, 6000);
+}
+function put(d) { const l = $('log'); l.append(d); l.scrollTop = l.scrollHeight; }
+function toast(t, ms = 3500) { while ($('toasts').children.length > 2) $('toasts').firstChild.remove();  const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; $('toasts').append(d); setTimeout(() => d.remove(), ms); }
+function note(t) { const d = document.createElement('div'); d.className = 's'; d.textContent = t; put(d); if (!cfg.chat || isMax()) toast(t); }
+$('sayform').onsubmit = e => { e.preventDefault(); const t = $('say').value.trim(); if (!t) return;
+  if (!ws || ws.readyState !== 1) return note('Not connected. Your message was not sent.');
+  $('say').value = ''; addChat(myName, t, true); send({ t: 'chat', text: t }); };
+
+/* ================================================================ invite and end */
+function openInvite() {
+  $('invlink').value = location.href; $('invpass').value = roomPass;
+  $('copy').textContent = 'Copy link'; $('copypass').textContent = 'Copy password'; $('invite').showModal();
+}
+async function copyFrom(input, btn) {
+  try { await navigator.clipboard.writeText(input.value); } catch { input.select(); document.execCommand('copy'); }
+  btn.textContent = 'Copied';
+}
+$('showlink').onclick = openInvite;
+$('invclose').onclick = () => $('invite').close();
+$('copy').onclick = () => copyFrom($('invlink'), $('copy'));
+$('copypass').onclick = () => copyFrom($('invpass'), $('copypass'));
+// whatsapp:// opens the app directly. The wa.me website would see the link, so it is not used.
+$('wa').onclick = () => { location.href = 'whatsapp://send?text=' + encodeURIComponent('Watch a video with me: ' + location.href); };
+$('endbtn').onclick = () => $('endask').showModal();
+$('endno').onclick = () => $('endask').close();
+$('endyes').onclick = () => { $('endask').close(); if (!isHost) return; raw({ type: 'end' });
+  setTimeout(() => finish('Room deleted', 'The call ended. The video and the room are gone.'), 1500); };
+$('again').onclick = () => { history.replaceState(null, '', '/'); location.reload(); };
+
+// Leaves nothing of the call in this browser: saved name, seat, creator mark, helper script.
+function wipeTraces() {
+  forgetTab(); store.del('seat-' + roomId); store.del('name'); owner.set(''); mark.set('');
+  if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(l => l.forEach(x => x.unregister())).catch(() => {});
+}
+function finish(title, text, keepSeat) {
+  if (ended) return; ended = true; uploading = 0;
+  clearInterval(pingTimer); for (const id of [...peers.keys()]) closePeer(id);
+  if (mic) mic.getTracks().forEach(t => t.stop());
+  mic = null; clearVideo(); K = null; token = secret = myName = ''; people.clear(); $('log').textContent = ''; roomPass = $('invpass').value = $('invlink').value = '';
+  if (ws) ws.close(); if (!keepSeat) { wipeTraces(); history.replaceState(null, '', '/'); }
+  setMax(false); if (realFull()) document.exitFullscreen(); document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  $('call').hidden = true; $('over').hidden = false; $('overtitle').textContent = title; $('overtext').textContent = text; drawSeats($('overseats'), []);
+}
+boot();
+})();
+</script>
+</body>
+</html>
